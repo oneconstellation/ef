@@ -24,7 +24,7 @@ export const FileDemoPage = () => {
                   <div className="form-field">
                     <label className="form-label">Photo</label>
                     <div className="form-control">
-                      <input className="input-file" multiple {...form.file('avatar', { watch: false })} />
+                      <input className="input-file" multiple {...form.file('avatar')} />
                     </div>
                   </div>
                   <div className="form-field pt-5">

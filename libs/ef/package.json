@@ -2,12 +2,22 @@
   "name": "@oneconstellation/ef",
   "version": "0.0.1",
   "type": "module",
-  "dependencies": {},
-  "peerDependencies": {
-    "react": "^18.0.0 || ^19.0.0",
-    "react-dom": "^18.0.0 || ^19.0.0"
+  "sideEffects": false,
+  "dependencies": {
+    "zustand": "^5.1.0"
   },
-  "main": "./index.js",
-  "module": "./index.mjs",
-  "typings": "./index.d.ts"
+  "peerDependencies": {
+    "react": "^18.0.0 || ^19.0.0"
+  },
+  "main": "./index.cjs",
+  "module": "./index.js",
+  "types": "./index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./index.d.ts",
+      "import": "./index.js",
+      "require": "./index.cjs"
+    },
+    "./package.json": "./package.json"
+  }
 }
