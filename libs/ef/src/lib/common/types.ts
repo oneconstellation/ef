@@ -1,4 +1,4 @@
-export type FieldType = string | number | Date | FileList | null | boolean;
+export type FieldType = string | number | Date | FileList | boolean;
 
 export interface ErrorState {
   hasError: boolean;

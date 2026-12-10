@@ -1,19 +1,13 @@
-import { minLength, required, useForm, email } from '@oneconstellation/ef';
+import { minLength, required, email, useFormExperimental } from '@oneconstellation/ef';
 import cn from 'classnames';
 
 export const LoginDemoPage = () => {
-  const login = useForm(
-    {
-      login: ['', [required(), email()]],
-      password: ['', [required(), minLength(3)]],
-      rememberMe: [false],
-    },
-    {
-      onSubmit(values) {
-        console.log(values);
-      },
-    }
-  );
+  const form = useFormExperimental({
+    login: ['', [required(), email()]],
+    password: ['', [required(), minLength(3)]],
+    rememberMe: [false],
+  });
+
   return (
     <div className="flex max-w-full w-full card bg-backgroundSecondary">
       <div className="card-body flex flex-col gap-4 w-full">
@@ -26,16 +20,16 @@ export const LoginDemoPage = () => {
                   <h1 className="text-3xl font-semibold">Sign In</h1>
                   <p className="text-sm">Sign in to access your account</p>
                 </div>
-                <form className="form-group" {...login.form}>
+                <form className="form-group" {...form.form}>
                   <div className="form-field">
                     <label className="form-label">Email address</label>
                     <input
                       placeholder="Type here"
                       type="email"
-                      className={cn('input max-w-full', { 'input-error': login.get('login').errors?.email })}
-                      {...login.field('login')}
+                      className={cn('input max-w-full', { 'input-error': form.get('login').errors?.email })}
+                      {...form.field('login')}
                     />
-                    {login.get('login').errors?.email && (
+                    {form.get('login').errors?.email && (
                       <label className="form-label">
                         <span className="form-label-alt text-error">Please enter a valid email.</span>
                       </label>
@@ -48,14 +42,14 @@ export const LoginDemoPage = () => {
                         placeholder="Type here"
                         type="password"
                         className="input max-w-full"
-                        {...login.field('password')}
+                        {...form.field('password')}
                       />
                     </div>
                   </div>
                   <div className="form-field">
                     <div className="form-control justify-between">
                       <div className="flex gap-2">
-                        <input className="checkbox" {...login.checkbox('rememberMe')} />
+                        <input className="checkbox" {...form.checkbox('rememberMe')} />
                         <a href="#">Remember me</a>
                       </div>
                       <label className="form-label">
@@ -83,7 +77,7 @@ export const LoginDemoPage = () => {
         </div>
         <div>
           <h1 className="text-3xl font-semibold mb-3">Output</h1>
-          <code className="kbd block whitespace-pre overflow-hidden">{JSON.stringify(login.all, null, 4)}</code>
+          <code className="kbd block whitespace-pre overflow-hidden">{JSON.stringify(form.values, null, 4)}</code>
         </div>
       </div>
     </div>
