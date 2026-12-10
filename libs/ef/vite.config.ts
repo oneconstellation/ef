@@ -1,41 +1,50 @@
-/// <reference types='vitest' />
+/// <reference types="vitest/config" />
 import { defineConfig } from 'vite';
 import dts from 'vite-plugin-dts';
 import * as path from 'path';
-import { nxViteTsPaths } from '@nx/vite/plugins/nx-tsconfig-paths.plugin';
+import { copyFileSync, readFileSync } from 'fs';
+
+const root = import.meta.dirname;
+const outDir = path.join(root, '../../dist/libs/ef');
+
+const pkg = JSON.parse(readFileSync(path.join(root, 'package.json'), 'utf-8'));
+// Never bundle runtime dependencies or peers (bundling react breaks hooks in consumer apps).
+const externalPackages = [...Object.keys(pkg.dependencies ?? {}), ...Object.keys(pkg.peerDependencies ?? {})];
+const isExternal = (id: string) => externalPackages.some((name) => id === name || id.startsWith(`${name}/`));
 
 export default defineConfig({
-  root: __dirname,
+  resolve: {
+    tsconfigPaths: true,
+  },
+  root,
   cacheDir: '../../node_modules/.vite/libs/ef',
 
-  plugins: [nxViteTsPaths(), dts({ entryRoot: 'src', tsconfigPath: path.join(__dirname, 'tsconfig.lib.json') })],
+  plugins: [
+    dts({ entryRoot: 'src', tsconfigPath: path.join(root, 'tsconfig.lib.json') }),
+    {
+      // The removed @nx/vite:build executor copied package.json into the output; nx release publishes from there.
+      name: 'copy-package-json',
+      apply: 'build',
+      closeBundle() {
+        copyFileSync(path.join(root, 'package.json'), path.join(outDir, 'package.json'));
+      },
+    },
+  ],
 
-  // Uncomment this if you are using workers.
-  // worker: {
-  //  plugins: [ nxViteTsPaths() ],
-  // },
-
-  // Configuration for building your library.
-  // See: https://vitejs.dev/guide/build.html#library-mode
+  // See: https://vite.dev/guide/build.html#library-mode
   build: {
-    outDir: '../../dist/libs/ef',
+    outDir,
     emptyOutDir: true,
     reportCompressedSize: true,
-    commonjsOptions: {
-      transformMixedEsModules: true,
-    },
     lib: {
-      // Could also be a dictionary or array of multiple entry points.
       entry: 'src/index.ts',
       name: 'ef',
       fileName: 'index',
-      // Change this to the formats you want to support.
-      // Don't forget to update your package.json as well.
+      // Keep in sync with "exports" in package.json.
       formats: ['es', 'cjs'],
     },
-    rollupOptions: {
-      // External packages that should not be bundled into your library.
-      external: [],
+    rolldownOptions: {
+      external: isExternal,
     },
   },
 
@@ -50,6 +59,8 @@ export default defineConfig({
     coverage: {
       reportsDirectory: '../../coverage/libs/ef',
       provider: 'v8',
+      include: ['src/**/*.{ts,tsx}'],
+      exclude: ['src/**/*.{test,spec}.{ts,tsx}'],
     },
   },
 });

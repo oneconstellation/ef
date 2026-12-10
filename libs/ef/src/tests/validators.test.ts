@@ -1,5 +1,9 @@
 import { expect, test, describe } from 'vitest';
 import * as Validators from './../lib/validators';
+import { FieldType } from '../lib/common/types';
+
+// Validators must tolerate null at runtime even though FieldType does not include it.
+const NULL = null as unknown as FieldType;
 
 describe('validators', () => {
   const getFileList = () => {
@@ -12,6 +16,7 @@ describe('validators', () => {
       1: file,
       length: 2,
       item: (index: number) => file,
+      [Symbol.iterator]: () => [file, file][Symbol.iterator](),
     };
     return fileList;
   };
@@ -28,7 +33,7 @@ describe('validators', () => {
       expect(Validators.min('' as any)(2).hasError).toBe(false);
     });
     test('should not error on null', () => {
-      expect(Validators.min(2)(null).hasError).toBe(false);
+      expect(Validators.min(2)(NULL).hasError).toBe(false);
     });
     test('should not error on null arg', () => {
       expect(Validators.min(null as any)(2).hasError).toBe(false);
@@ -96,7 +101,7 @@ describe('validators', () => {
       expect(Validators.max('' as any)(2).hasError).toBe(false);
     });
     test('should not error on null', () => {
-      expect(Validators.max(2)(null).hasError).toBe(false);
+      expect(Validators.max(2)(NULL).hasError).toBe(false);
     });
     test('should not error on null arg', () => {
       expect(Validators.max(null as any)(2).hasError).toBe(false);
@@ -161,7 +166,7 @@ describe('validators', () => {
       expect(Validators.minLength('' as any)('asdf').hasError).toBe(false);
     });
     test('should not error on null', () => {
-      expect(Validators.minLength(2)(null).hasError).toBe(false);
+      expect(Validators.minLength(2)(NULL).hasError).toBe(false);
     });
     test('should not error on null arg', () => {
       expect(Validators.minLength(null as any)(2).hasError).toBe(false);
@@ -211,7 +216,7 @@ describe('validators', () => {
       expect(Validators.maxLength('' as any)('asdf').hasError).toBe(false);
     });
     test('should not error on null', () => {
-      expect(Validators.maxLength(2)(null).hasError).toBe(false);
+      expect(Validators.maxLength(2)(NULL).hasError).toBe(false);
     });
     test('should not error on null arg', () => {
       expect(Validators.maxLength(null as any)(2).hasError).toBe(false);
@@ -261,7 +266,7 @@ describe('validators', () => {
       expect(Validators.email()('').hasError).toBe(false);
     });
     test('should not error on null', () => {
-      expect(Validators.email()(null).hasError).toBe(false);
+      expect(Validators.email()(NULL).hasError).toBe(false);
     });
     test('should not error on undefined', () => {
       expect(Validators.email()(undefined as any).hasError).toBe(false);
@@ -290,7 +295,7 @@ describe('validators', () => {
       expect(Validators.required()('').hasError).toBe(true);
     });
     test('should error on null', () => {
-      expect(Validators.required()(null).hasError).toBe(true);
+      expect(Validators.required()(NULL).hasError).toBe(true);
     });
     test('should error on undefined', () => {
       expect(Validators.required()(undefined as any).hasError).toBe(true);

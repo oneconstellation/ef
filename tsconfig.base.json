@@ -4,18 +4,17 @@
     "rootDir": ".",
     "sourceMap": true,
     "declaration": false,
-    "moduleResolution": "node",
+    "moduleResolution": "bundler",
     "emitDecoratorMetadata": true,
     "experimentalDecorators": true,
     "importHelpers": true,
-    "target": "es2015",
+    "target": "es2020",
     "module": "esnext",
     "lib": ["es2020", "dom"],
     "skipLibCheck": true,
     "skipDefaultLibCheck": true,
-    "baseUrl": ".",
     "paths": {
-      "@oneconstellation/ef": ["libs/ef/src/index.ts"]
+      "@oneconstellation/ef": ["./libs/ef/src/index.ts"]
     }
   },
   "exclude": ["node_modules", "tmp"]

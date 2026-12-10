@@ -20,7 +20,7 @@ export const initialState: State = {
   fields: {},
 };
 
-export function reducer(state: State, action: { type: string; payload: any }) {
+export function reducer(state: State, action: { type: string; payload: any }): State {
   switch (action.type) {
     case Action.SETUP:
       return {

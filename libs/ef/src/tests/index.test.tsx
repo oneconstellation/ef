@@ -69,7 +69,10 @@ describe('basics', () => {
       })
     );
 
-    const { value } = result.current.field('test', { watch: true });
+    const props = result.current.field('test', { watch: true });
+
+    expect('value' in props).toBe(true);
+    const { value } = props as { value: unknown };
 
     expect(value).toBe(initialValue);
   });

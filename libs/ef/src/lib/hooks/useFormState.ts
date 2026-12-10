@@ -1,10 +1,9 @@
-import { useReducer, Reducer } from 'react';
+import { useReducer } from 'react';
 import { initialState, reducer } from '../state/reducer';
 import * as Actions from '../state/actions';
-import { AnyAction, State } from '../common/types';
 
 export const useFormState = <T extends string>() => {
-  const [state, dispatch] = useReducer<Reducer<State, AnyAction>>(reducer, initialState);
+  const [state, dispatch] = useReducer(reducer, initialState);
 
   return {
     state,
