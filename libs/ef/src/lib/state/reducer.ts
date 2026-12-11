@@ -48,6 +48,10 @@ export function reducer(state: State, action: { type: string; payload: any }): S
       };
 
     case Action.TOUCH:
+      if (state.fields[action.payload.field]?.touched) {
+        return state;
+      }
+
       return {
         ...state,
         fields: {
@@ -109,6 +113,10 @@ export function reducer(state: State, action: { type: string; payload: any }): S
       };
 
     case Action.MAKE_IT_DIRTY:
+      if (state.fields[action.payload.field]?.dirty) {
+        return state;
+      }
+
       return {
         ...state,
         fields: {

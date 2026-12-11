@@ -1,9 +1,11 @@
-import { ChangeEvent, useCallback, FocusEvent, FormEvent, useRef, useState } from 'react';
+import { ChangeEvent, useCallback, FocusEvent, FormEvent, useRef } from 'react';
 import { pickValue } from '../utils/pickValue';
 import { useFormState } from './useFormState';
 import { useValidators } from './useValidators';
 import { FieldType, ValidatorFn } from '../common/types';
 import { useRunOnce } from './useRunOnce';
+import { initialState, reducer } from '../state/reducer';
+import * as Actions from '../state/actions';
 
 interface FieldOptions {
   watch?: boolean;
@@ -15,28 +17,55 @@ interface Options {
   onSubmit: (values: Record<string, FieldType>) => void;
 }
 
+const hasAnyError = (errors: Record<string, boolean>) => Object.values(errors).some(Boolean);
+
 export const useForm = <FormFields extends Fields>(fields: FormFields, options?: Options) => {
   const formRef = useRef<HTMLFormElement>(null);
-  const { setup, state, change, markAsTouched, disable, enable, setErrors, getFieldState, setWatchStatus, SetDirty } =
-    useFormState<keyof FormFields & string>();
-  const { registerValidator, validate, hasValidator } = useValidators();
   const fieldsOptionsRef = useRef<Record<string, FieldOptions>>({});
 
-  const values = Object.entries(state.fields)
-    .map(([key, fieldState]) => ({
-      [key]: (fieldState as any).value,
-    }))
-    .reduce(
-      (current, acc) => ({
-        ...acc,
-        ...current,
-      }),
-      {}
+  const { validate, hasValidator } = useValidators(() =>
+    Object.fromEntries(
+      Object.entries(fields)
+        .filter(([, [, validators]]) => validators?.length)
+        .map(([name, [, validators]]) => [name, validators as ValidatorFn[]])
+    )
+  );
+
+  const { state, change, markAsTouched, disable, enable, setErrors, getFieldState, setWatchStatus, SetDirty } =
+    useFormState<keyof FormFields & string>(() =>
+      reducer(
+        initialState,
+        Actions.Setup(
+          Object.entries(fields).map(([name, [value]]) => {
+            const errors = validate(name, value);
+
+            return {
+              name,
+              value: value ?? '',
+              errors,
+              hasError: hasAnyError(errors),
+              disabled: false,
+            };
+          })
+        )
+      )
     );
 
-  const getFieldByFormRef = (field: keyof FormFields) => {
-    return formRef.current?.elements.namedItem(field as string) as HTMLInputElement | null;
-  };
+  const values: Record<string, FieldType> = Object.fromEntries(
+    Object.entries(state.fields).map(([key, fieldState]) => [key, fieldState.value])
+  );
+
+  const getFieldByFormRef = useCallback((field: string) => {
+    return formRef.current?.elements.namedItem(field) as HTMLInputElement | null;
+  }, []);
+
+  /**
+   * Field registered with `field()` without `watch`: its current value lives only in the DOM.
+   */
+  const isUncontrolled = useCallback((field: string) => {
+    const fieldOptions = fieldsOptionsRef.current[field];
+    return Boolean(fieldOptions) && !fieldOptions.watch;
+  }, []);
 
   const onChangeCallback = useCallback(
     (event: ChangeEvent<HTMLInputElement>) => {
@@ -48,70 +77,57 @@ export const useForm = <FormFields extends Fields>(fields: FormFields, options?:
       }
 
       change(name, files ?? value);
-
-      if (state.fields[name].pristine) {
-        SetDirty(name);
-      }
+      SetDirty(name);
     },
-    [validate, change, setErrors]
+    [hasValidator, validate, change, setErrors, SetDirty]
   );
 
-  const onFocusCallback = useCallback(
-    (event: FocusEvent<HTMLInputElement>) => {
-      const field = (event.target as HTMLInputElement).name;
-      if (!state.fields[field].touched) {
-        markAsTouched(field);
-      }
+  const onUncontrolledChangeCallback = useCallback(
+    (event: ChangeEvent<HTMLInputElement>) => {
+      SetDirty(event.target.name);
     },
-    [state.fields, markAsTouched]
+    [SetDirty]
+  );
+
+  const onBlurCallback = useCallback(
+    (event: FocusEvent<HTMLInputElement>) => {
+      markAsTouched(event.target.name);
+    },
+    [markAsTouched]
   );
 
   const onSubmitCallback = useCallback(
     (event: FormEvent<HTMLFormElement>) => {
       event.preventDefault();
 
-      const isValid = Object.entries(state.fields)
-        .map(([field, fieldState]) => {
-          if (!fieldState.watch) {
-            const value = getFieldByFormRef(field)?.value;
-            setErrors(field, validate(field, value));
-            change(field, value);
-          }
-          return (fieldState as any).hasError;
-        })
-        .every((hasError) => !hasError);
+      let isValid = true;
+      const submittedValues: Record<string, FieldType> = {};
 
-      if (isValid && options?.onSubmit) {
-        options?.onSubmit(values);
+      Object.entries(state.fields).forEach(([field, fieldState]) => {
+        const value = isUncontrolled(field) ? (getFieldByFormRef(field)?.value ?? fieldState.value) : fieldState.value;
+        const errors = validate(field, value);
+
+        if (isUncontrolled(field)) {
+          change(field, value);
+        }
+        setErrors(field, errors);
+
+        submittedValues[field] = value;
+        isValid = isValid && !hasAnyError(errors);
+      });
+
+      if (isValid) {
+        options?.onSubmit(submittedValues);
       }
     },
-    [state.fields]
+    [state.fields, options, isUncontrolled, getFieldByFormRef, validate, change, setErrors]
   );
 
   useRunOnce(() => {
-    const initialState = Object.entries(fields).map(([name, [value, validators]]) => {
-      if (validators?.length) {
-        registerValidator({ [name]: validators });
-      }
-
-      const errors = validate(name, value);
-      const field = getFieldByFormRef(name);
-
-      return {
-        name,
-        value: value ?? field?.value ?? '',
-        errors,
-        hasError: Object.values(errors).some(Boolean),
-        disabled: field?.disabled,
-      };
+    Object.entries(fieldsOptionsRef.current).forEach(([field, fieldOptions]) => {
+      setWatchStatus(field, Boolean(fieldOptions?.watch));
     });
-
-    setup(initialState);
-
-    Object.entries(fieldsOptionsRef.current).forEach(([field, options]) => {
-      setWatchStatus(field, Boolean(options?.watch));
-    });
-  }, [formRef.current, fieldsOptionsRef]);
+  }, []);
 
   return {
     all: state,
@@ -127,7 +143,7 @@ export const useForm = <FormFields extends Fields>(fields: FormFields, options?:
       };
       return {
         name: getFieldState(field)?.name,
-        onFocus: onFocusCallback,
+        onBlur: onBlurCallback,
         disabled: getFieldState(field)?.disabled,
         ...(options?.watch
           ? {
@@ -136,20 +152,14 @@ export const useForm = <FormFields extends Fields>(fields: FormFields, options?:
             }
           : {
               defaultValue: getFieldState(field)?.value as any,
-              onChange: (event: ChangeEvent<HTMLInputElement>) => {
-                const { name } = event.target;
-                
-                if (state.fields[name].pristine) {
-                  SetDirty(name);
-                }
-              }
+              onChange: onUncontrolledChangeCallback,
             }),
       };
     },
     file: (field: keyof FormFields & string) => ({
       type: 'file',
       name: getFieldState(field)?.name,
-      onFocus: onFocusCallback,
+      onBlur: onBlurCallback,
       disabled: getFieldState(field)?.disabled,
       onChange: onChangeCallback,
     }),
@@ -157,7 +167,7 @@ export const useForm = <FormFields extends Fields>(fields: FormFields, options?:
       type: 'radio',
       name: getFieldState(field)?.name,
       onChange: onChangeCallback,
-      onFocus: onFocusCallback,
+      onBlur: onBlurCallback,
       value,
       checked: getFieldState(field)?.value === value,
       disabled: getFieldState(field)?.disabled,
@@ -166,7 +176,7 @@ export const useForm = <FormFields extends Fields>(fields: FormFields, options?:
       type: 'checkbox',
       name: getFieldState(field)?.name,
       onChange: onChangeCallback,
-      onFocus: onFocusCallback,
+      onBlur: onBlurCallback,
       value: undefined,
       checked: !!getFieldState(field)?.value,
       disabled: getFieldState(field)?.disabled,
@@ -178,7 +188,7 @@ export const useForm = <FormFields extends Fields>(fields: FormFields, options?:
       valueByRef: () => {
         const value = getFieldByFormRef(field)?.value;
         setErrors(field, validate(field, value));
-        change(state.fields[field].name, value);
+        change(field, value);
 
         return value;
       },

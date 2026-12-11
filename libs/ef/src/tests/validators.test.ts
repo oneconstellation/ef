@@ -318,5 +318,23 @@ describe('validators', () => {
     test('should not error on number', () => {
       expect(Validators.required()(2).hasError).toBe(false);
     });
+    test('should not error on 0', () => {
+      expect(Validators.required()(0).hasError).toBe(false);
+    });
+  });
+
+  describe('requiredTrue', () => {
+    test('should error on false', () => {
+      expect(Validators.requiredTrue()(false).hasError).toBe(true);
+    });
+    test('should error on empty value', () => {
+      expect(Validators.requiredTrue()('').hasError).toBe(true);
+    });
+    test('should error on truthy non-boolean', () => {
+      expect(Validators.requiredTrue()('true').hasError).toBe(true);
+    });
+    test('should not error on true', () => {
+      expect(Validators.requiredTrue()(true).hasError).toBe(false);
+    });
   });
 });

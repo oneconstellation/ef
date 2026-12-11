@@ -1,22 +1,26 @@
-import { useRef } from 'react';
+import { useCallback, useRef } from 'react';
 import { ValidatorFn } from '../common/types';
 
-export const useValidators = () => {
-  const validators = useRef<Record<string, ValidatorFn[]>>({});
+export const useValidators = (initialValidators?: () => Record<string, ValidatorFn[]>) => {
+  const validators = useRef<Record<string, ValidatorFn[]> | null>(null);
 
-  const registerValidator = (f: Record<string, ValidatorFn[]>) => {
+  if (validators.current === null) {
+    validators.current = initialValidators?.() ?? {};
+  }
+
+  const registerValidator = useCallback((f: Record<string, ValidatorFn[]>) => {
     validators.current = {
       ...validators.current,
       ...f,
     };
-  };
+  }, []);
 
-  const hasValidator = (field: string) => {
-    return !!validators.current[field];
-  };
+  const hasValidator = useCallback((field: string) => {
+    return !!validators.current?.[field];
+  }, []);
 
-  const validate = (field: string, value: any): Record<string, boolean> => {
-    return (validators.current[field] || []).reduce((accumulator, fn) => {
+  const validate = useCallback((field: string, value: any): Record<string, boolean> => {
+    return (validators.current?.[field] || []).reduce((accumulator, fn) => {
       const { hasError, name } = fn(value);
 
       return {
@@ -24,7 +28,7 @@ export const useValidators = () => {
         [name]: hasError,
       };
     }, {});
-  };
+  }, []);
 
   return { registerValidator, validate, hasValidator };
 };

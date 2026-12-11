@@ -15,7 +15,7 @@ export const minLength = createValidator<number>('minLength', (value, minLength)
 });
 
 export const maxLength = createValidator<number>('maxLength', (value, maxLength) => {
-  if (!maxLength || Number.isNaN(minLength)) {
+  if (!maxLength || Number.isNaN(maxLength)) {
     return true;
   }
 
@@ -89,3 +89,8 @@ export const required = createValidator('required', (value) => {
     ((typeof value === 'string' || Array.isArray(value)) && value.length === 0)
   );
 });
+
+/**
+ * Passes only for `true`, e.g. a checkbox that has to be checked ("I accept the terms").
+ */
+export const requiredTrue = createValidator('requiredTrue', (value) => value === true);

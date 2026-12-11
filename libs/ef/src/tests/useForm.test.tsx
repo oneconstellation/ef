@@ -3,7 +3,7 @@ import { describe, expect, test, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import { useForm } from '../lib/hooks/useForm';
-import { email, minLength, required } from '../lib/validators';
+import { email, minLength, required, requiredTrue } from '../lib/validators';
 import { FieldType } from '../lib/common/types';
 
 type OnSubmit = (values: Record<string, FieldType>) => void;
@@ -118,10 +118,8 @@ describe('useForm – unwatched (uncontrolled) fields', () => {
     expect(onSubmit).not.toHaveBeenCalled();
   });
 
-  // BUG: onSubmitCallback reads `hasError` and `values` from the render that happened *before* it
-  // validated the DOM values, so uncontrolled forms are always one submit behind:
-  // a valid form is rejected on the first click (initial `required` error is still in state)...
-  test.fails('submits a valid form with the typed values on the first click', async () => {
+  // Regression: submit used to read `hasError` / `values` from the previous render, one submit behind.
+  test('submits a valid form with the typed values on the first click', async () => {
     const user = userEvent.setup();
     const onSubmit = vi.fn();
     render(<LoginForm onSubmit={onSubmit} watch={false} />);
@@ -134,8 +132,7 @@ describe('useForm – unwatched (uncontrolled) fields', () => {
     expect(onSubmit).toHaveBeenCalledWith({ login: 'a@b.co', password: 'secret' });
   });
 
-  // ...and an invalid value is submitted (with the stale initial value) when the initial value was valid.
-  test.fails('does not submit an invalid value when the initial value was valid', async () => {
+  test('does not submit an invalid value when the initial value was valid', async () => {
     const OptionalEmail = ({ onSubmit }: { onSubmit: OnSubmit }) => {
       const f = useForm({ contact: ['', [email()]] }, { onSubmit });
       return (
@@ -157,12 +154,21 @@ describe('useForm – unwatched (uncontrolled) fields', () => {
 });
 
 describe('useForm – field meta', () => {
-  test('marks field as touched on focus', async () => {
+  test('fields have a name on the first render', () => {
+    render(<LoginForm onSubmit={vi.fn()} watch={false} />);
+
+    expect(screen.getByLabelText('login')).toHaveAttribute('name', 'login');
+    expect(fieldState('login')).toMatchObject({ value: '', hasError: true, errors: { required: true } });
+  });
+
+  test('marks field as touched on blur, not on focus', async () => {
     const user = userEvent.setup();
     render(<LoginForm onSubmit={vi.fn()} watch />);
 
     expect(fieldState('login').touched).toBe(false);
     await user.click(screen.getByLabelText('login'));
+    expect(fieldState('login').touched).toBe(false);
+    await user.click(screen.getByLabelText('password'));
     expect(fieldState('login').touched).toBe(true);
     expect(fieldState('password').touched).toBe(false);
   });
@@ -226,6 +232,34 @@ describe('useForm – other input types', () => {
     await user.upload(screen.getByLabelText('avatar'), new File(['x'], 'a.png', { type: 'image/png' }));
 
     expect(screen.getByTestId('files')).toHaveTextContent('1');
+  });
+});
+
+describe('useForm – submit with mixed fields', () => {
+  test('submits checkbox and radio values from state, text from the DOM', async () => {
+    const Mixed = ({ onSubmit }: { onSubmit: OnSubmit }) => {
+      const f = useForm({ name: [''], terms: [false, [requiredTrue()]], plan: ['free'] }, { onSubmit });
+      return (
+        <form {...f.form}>
+          <input aria-label="name" {...f.field('name')} />
+          <input aria-label="terms" {...f.checkbox('terms')} />
+          <input aria-label="pro" {...f.radio('plan', 'pro')} />
+          <button type="submit">submit</button>
+        </form>
+      );
+    };
+    const user = userEvent.setup();
+    const onSubmit = vi.fn();
+    render(<Mixed onSubmit={onSubmit} />);
+
+    await user.type(screen.getByLabelText('name'), 'Ann');
+    await user.click(screen.getByText('submit'));
+    expect(onSubmit).not.toHaveBeenCalled();
+
+    await user.click(screen.getByLabelText('terms'));
+    await user.click(screen.getByLabelText('pro'));
+    await user.click(screen.getByText('submit'));
+    expect(onSubmit).toHaveBeenCalledExactlyOnceWith({ name: 'Ann', terms: true, plan: 'pro' });
   });
 });
 
