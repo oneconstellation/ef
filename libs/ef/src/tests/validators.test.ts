@@ -2,27 +2,24 @@ import { expect, test, describe } from 'vitest';
 import * as Validators from './../lib/validators';
 import { FieldType } from '../lib/common/types';
 
-// Validators must tolerate null at runtime even though FieldType does not include it.
+// Validators must tolerate values outside FieldType at runtime; `as never` feeds them in without loosening the types.
 const NULL = null as unknown as FieldType;
 
 describe('validators', () => {
+  const getFile = () => {
+    return new File([''], 'filename', { type: 'text/html' });
+  };
+
   const getFileList = () => {
-    const blob = new Blob([''], { type: 'text/html' }) as any;
-    blob['lastModifiedDate'] = '';
-    blob['name'] = 'filename';
-    const file = <File>blob;
+    const file = getFile();
     const fileList: FileList = {
       0: file,
       1: file,
       length: 2,
-      item: (index: number) => file,
+      item: () => file,
       [Symbol.iterator]: () => [file, file][Symbol.iterator](),
     };
     return fileList;
-  };
-
-  const getFile = () => {
-    return new File([''], 'filename', { type: 'text/html' });
   };
 
   describe('min', () => {
@@ -30,16 +27,16 @@ describe('validators', () => {
       expect(Validators.min(2)('').hasError).toBe(false);
     });
     test('should not error on empty string', () => {
-      expect(Validators.min('' as any)(2).hasError).toBe(false);
+      expect(Validators.min('' as never)(2).hasError).toBe(false);
     });
     test('should not error on null', () => {
       expect(Validators.min(2)(NULL).hasError).toBe(false);
     });
     test('should not error on null arg', () => {
-      expect(Validators.min(null as any)(2).hasError).toBe(false);
+      expect(Validators.min(null as never)(2).hasError).toBe(false);
     });
     test('should not error on undefined', () => {
-      expect(Validators.min(2)(undefined as any).hasError).toBe(false);
+      expect(Validators.min(2)(undefined as never).hasError).toBe(false);
     });
     test('should not error on undefined arg', () => {
       expect(Validators.min(undefined)(2).hasError).toBe(false);
@@ -48,16 +45,16 @@ describe('validators', () => {
       expect(Validators.min(2)('a').hasError).toBe(false);
     });
     test('should not error on empty array', () => {
-      expect(Validators.min(2)([] as any).hasError).toBe(false);
+      expect(Validators.min(2)([] as never).hasError).toBe(false);
     });
     test('should not error on empty object', () => {
-      expect(Validators.min(2)({} as any).hasError).toBe(false);
+      expect(Validators.min(2)({} as never).hasError).toBe(false);
     });
     test('should not error on Date object', () => {
       expect(Validators.min(2)(new Date()).hasError).toBe(false);
     });
     test('should not error on File', () => {
-      expect(Validators.min(2)(getFile() as any).hasError).toBe(false);
+      expect(Validators.min(2)(getFile() as never).hasError).toBe(false);
     });
     test('should not error on FileList', () => {
       expect(Validators.min(2)(getFileList()).hasError).toBe(false);
@@ -98,16 +95,16 @@ describe('validators', () => {
       expect(Validators.max(2)('').hasError).toBe(false);
     });
     test('should not error on empty string', () => {
-      expect(Validators.max('' as any)(2).hasError).toBe(false);
+      expect(Validators.max('' as never)(2).hasError).toBe(false);
     });
     test('should not error on null', () => {
       expect(Validators.max(2)(NULL).hasError).toBe(false);
     });
     test('should not error on null arg', () => {
-      expect(Validators.max(null as any)(2).hasError).toBe(false);
+      expect(Validators.max(null as never)(2).hasError).toBe(false);
     });
     test('should not error on undefined', () => {
-      expect(Validators.max(2)(undefined as any).hasError).toBe(false);
+      expect(Validators.max(2)(undefined as never).hasError).toBe(false);
     });
     test('should not error on undefined arg', () => {
       expect(Validators.max(undefined)(2).hasError).toBe(false);
@@ -116,16 +113,16 @@ describe('validators', () => {
       expect(Validators.max(2)('a').hasError).toBe(false);
     });
     test('should not error on empty array', () => {
-      expect(Validators.max(2)([] as any).hasError).toBe(false);
+      expect(Validators.max(2)([] as never).hasError).toBe(false);
     });
     test('should not error on empty object', () => {
-      expect(Validators.max(2)({} as any).hasError).toBe(false);
+      expect(Validators.max(2)({} as never).hasError).toBe(false);
     });
     test('should not error on Date object', () => {
       expect(Validators.max(2)(new Date()).hasError).toBe(false);
     });
     test('should not error on File', () => {
-      expect(Validators.max(2)(getFile() as any).hasError).toBe(false);
+      expect(Validators.max(2)(getFile() as never).hasError).toBe(false);
     });
     test('should not error on FileList', () => {
       expect(Validators.max(2)(getFileList()).hasError).toBe(false);
@@ -163,16 +160,16 @@ describe('validators', () => {
   });
   describe('minLength', () => {
     test('should not error on empty string', () => {
-      expect(Validators.minLength('' as any)('asdf').hasError).toBe(false);
+      expect(Validators.minLength('' as never)('asdf').hasError).toBe(false);
     });
     test('should not error on null', () => {
       expect(Validators.minLength(2)(NULL).hasError).toBe(false);
     });
     test('should not error on null arg', () => {
-      expect(Validators.minLength(null as any)(2).hasError).toBe(false);
+      expect(Validators.minLength(null as never)(2).hasError).toBe(false);
     });
     test('should not error on undefined', () => {
-      expect(Validators.minLength(2)(undefined as any).hasError).toBe(false);
+      expect(Validators.minLength(2)(undefined as never).hasError).toBe(false);
     });
     test('should not error on undefined arg', () => {
       expect(Validators.minLength(undefined)(2).hasError).toBe(false);
@@ -181,13 +178,13 @@ describe('validators', () => {
       expect(Validators.minLength(NaN)('a').hasError).toBe(false);
     });
     test('should not error on empty object', () => {
-      expect(Validators.minLength(2)({} as any).hasError).toBe(false);
+      expect(Validators.minLength(2)({} as never).hasError).toBe(false);
     });
     test('should not error on Date object', () => {
       expect(Validators.minLength(2)(new Date()).hasError).toBe(false);
     });
     test('should not error on File', () => {
-      expect(Validators.minLength(2)(getFile() as any).hasError).toBe(false);
+      expect(Validators.minLength(2)(getFile() as never).hasError).toBe(false);
     });
     test('should not error on FileList', () => {
       expect(Validators.minLength(2)(getFileList()).hasError).toBe(false);
@@ -202,10 +199,10 @@ describe('validators', () => {
       });
     });
     test('should not error error longer than required array', () => {
-      expect(Validators.minLength(2)(['a', 's', 'd'] as any).hasError).toBe(false);
+      expect(Validators.minLength(2)(['a', 's', 'd'] as never).hasError).toBe(false);
     });
     test('should error on too small array', () => {
-      expect(Validators.minLength(1)([] as any).hasError).toBe(true);
+      expect(Validators.minLength(1)([] as never).hasError).toBe(true);
     });
     test('should error on shorter than required value', () => {
       expect(Validators.minLength(2)('a').hasError).toBe(true);
@@ -213,16 +210,16 @@ describe('validators', () => {
   });
   describe('maxLength', () => {
     test('should not error on empty string', () => {
-      expect(Validators.maxLength('' as any)('asdf').hasError).toBe(false);
+      expect(Validators.maxLength('' as never)('asdf').hasError).toBe(false);
     });
     test('should not error on null', () => {
       expect(Validators.maxLength(2)(NULL).hasError).toBe(false);
     });
     test('should not error on null arg', () => {
-      expect(Validators.maxLength(null as any)(2).hasError).toBe(false);
+      expect(Validators.maxLength(null as never)(2).hasError).toBe(false);
     });
     test('should not error on undefined', () => {
-      expect(Validators.maxLength(2)(undefined as any).hasError).toBe(false);
+      expect(Validators.maxLength(2)(undefined as never).hasError).toBe(false);
     });
     test('should not error on undefined arg', () => {
       expect(Validators.maxLength(undefined)(2).hasError).toBe(false);
@@ -231,13 +228,13 @@ describe('validators', () => {
       expect(Validators.maxLength(NaN)('a').hasError).toBe(false);
     });
     test('should not error on empty object', () => {
-      expect(Validators.maxLength(2)({} as any).hasError).toBe(false);
+      expect(Validators.maxLength(2)({} as never).hasError).toBe(false);
     });
     test('should not error on Date object', () => {
       expect(Validators.maxLength(2)(new Date()).hasError).toBe(false);
     });
     test('should not error on File', () => {
-      expect(Validators.maxLength(2)(getFile() as any).hasError).toBe(false);
+      expect(Validators.maxLength(2)(getFile() as never).hasError).toBe(false);
     });
     test('should not error on FileList', () => {
       expect(Validators.maxLength(2)(getFileList()).hasError).toBe(false);
@@ -252,10 +249,10 @@ describe('validators', () => {
       });
     });
     test('should not error error shorter than required array', () => {
-      expect(Validators.maxLength(2)(['a'] as any).hasError).toBe(false);
+      expect(Validators.maxLength(2)(['a'] as never).hasError).toBe(false);
     });
     test('should error on too big array', () => {
-      expect(Validators.maxLength(1)(['a', 'b'] as any).hasError).toBe(true);
+      expect(Validators.maxLength(1)(['a', 'b'] as never).hasError).toBe(true);
     });
     test('should error on longer than required value', () => {
       expect(Validators.maxLength(2)('asd').hasError).toBe(true);
@@ -269,16 +266,16 @@ describe('validators', () => {
       expect(Validators.email()(NULL).hasError).toBe(false);
     });
     test('should not error on undefined', () => {
-      expect(Validators.email()(undefined as any).hasError).toBe(false);
+      expect(Validators.email()(undefined as never).hasError).toBe(false);
     });
     test('should not error on empty object', () => {
-      expect(Validators.email()({} as any).hasError).toBe(false);
+      expect(Validators.email()({} as never).hasError).toBe(false);
     });
     test('should not error on Date object', () => {
       expect(Validators.email()(new Date()).hasError).toBe(false);
     });
     test('should not error on File', () => {
-      expect(Validators.email()(getFile() as any).hasError).toBe(false);
+      expect(Validators.email()(getFile() as never).hasError).toBe(false);
     });
     test('should not error on FileList', () => {
       expect(Validators.email()(getFileList()).hasError).toBe(false);
@@ -298,16 +295,16 @@ describe('validators', () => {
       expect(Validators.required()(NULL).hasError).toBe(true);
     });
     test('should error on undefined', () => {
-      expect(Validators.required()(undefined as any).hasError).toBe(true);
+      expect(Validators.required()(undefined as never).hasError).toBe(true);
     });
     test('should error on empty object', () => {
-      expect(Validators.required()({} as any).hasError).toBe(true);
+      expect(Validators.required()({} as never).hasError).toBe(true);
     });
     test('should not error on Date object', () => {
       expect(Validators.required()(new Date()).hasError).toBe(false);
     });
     test('should not error on File', () => {
-      expect(Validators.required()(getFile() as any).hasError).toBe(false);
+      expect(Validators.required()(getFile() as never).hasError).toBe(false);
     });
     test('should not error on FileList', () => {
       expect(Validators.required()(getFileList()).hasError).toBe(false);
