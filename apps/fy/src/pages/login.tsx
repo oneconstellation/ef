@@ -1,8 +1,8 @@
-import { minLength, required, email, useFormExperimental } from '@oneconstellation/ef';
+import { minLength, required, email, useForm } from '@oneconstellation/ef';
 import cn from 'classnames';
 
 export const LoginDemoPage = () => {
-  const form = useFormExperimental({
+  const form = useForm({
     login: ['', [required(), email()]],
     password: ['', [required(), minLength(3)]],
     rememberMe: [false],

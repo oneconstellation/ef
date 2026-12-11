@@ -1,9 +1,8 @@
 import { describe, expect, test } from 'vitest';
 import type { ChangeEvent } from 'react';
-import { pickValue } from '../lib/utils/pickValue';
+import { elementFieldValue, pickValue, readElementValue, writeElementValue } from '../lib/utils/pickValue';
 import { isEmpty, isString } from '../lib/utils/isUtils';
 import { createValidator } from '../lib/utils/createValidator';
-import { createAction } from '../lib/utils/createAction';
 
 const changeEventFor = (input: HTMLInputElement) => ({ target: input }) as ChangeEvent<HTMLInputElement>;
 
@@ -50,6 +49,34 @@ describe('pickValue', () => {
   });
 });
 
+describe('element values', () => {
+  test('reads textarea and select values as strings', () => {
+    const area = document.createElement('textarea');
+    area.value = 'hello';
+
+    expect(readElementValue(area)).toEqual({ value: 'hello' });
+  });
+
+  test('elementFieldValue returns files for file inputs, value otherwise', () => {
+    const file = input({ type: 'file' });
+
+    expect(elementFieldValue(input({ type: 'number', value: '7' }))).toBe(7);
+    expect(elementFieldValue(input({ type: 'checkbox', checked: true }))).toBe(true);
+    expect(elementFieldValue(file)).toBe(file.files);
+  });
+
+  test('writeElementValue sets value or checked', () => {
+    const text = input({ type: 'text' });
+    const box = input({ type: 'checkbox' });
+
+    writeElementValue(text, 'abc');
+    writeElementValue(box, true);
+
+    expect(text.value).toBe('abc');
+    expect(box.checked).toBe(true);
+  });
+});
+
 describe('isUtils', () => {
   test.each([
     ['', true],
@@ -85,12 +112,5 @@ describe('createValidator', () => {
 
     expect(notFoo()('foo').hasError).toBe(true);
     expect(notFoo()('bar').hasError).toBe(false);
-  });
-});
-
-describe('createAction', () => {
-  test('builds a type/payload pair', () => {
-    expect(createAction('X', { a: 1 })).toEqual({ type: 'X', payload: { a: 1 } });
-    expect(createAction('Y')).toEqual({ type: 'Y', payload: undefined });
   });
 });

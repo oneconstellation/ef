@@ -1,29 +1,40 @@
-import { useMemo, useReducer } from 'react';
-import { initialState, reducer } from '../state/reducer';
-import * as Actions from '../state/actions';
-import { State } from '../common/types';
+import { useRef, useSyncExternalStore } from 'react';
+import { FormState } from '../store/createFormStore';
+import { shallowEqual } from '../utils/shallowEqual';
+import { Form, toControl } from './useForm';
 
-export const useFormState = <T extends string>(init?: () => State) => {
-  const [state, dispatch] = useReducer(reducer, initialState, (fallback) => init?.() ?? fallback);
+const identity = <T>(value: T) => value;
 
-  const actions = useMemo(
-    () => ({
-      setup: (fields: any) => dispatch(Actions.Setup(fields)),
-      change: (field: T, value: any) => dispatch(Actions.Change({ field, value })),
-      markAsTouched: (field: T) => dispatch(Actions.Touch({ field })),
-      disable: (field: T) => dispatch(Actions.Disable({ field })),
-      enable: (field: T) => dispatch(Actions.Enable({ field })),
-      setErrors: (field: T, errors: Record<string, boolean>) => dispatch(Actions.SetErrors({ field, errors })),
-      setWatchStatus: (field: T, watch: boolean) => dispatch(Actions.SetWatch({ field, watch })),
-      SetPristine: (field: T) => dispatch(Actions.SetPristine({ field })),
-      SetDirty: (field: T) => dispatch(Actions.SetDirty({ field })),
-    }),
-    []
-  );
+/**
+ * Selects from the form state. The component re-renders only when the selected value changes (compared
+ * shallowly), e.g. `useFormState(form, (s) => s.valid)`. Without a selector it gets the whole state.
+ */
+export function useFormState<K extends string>(form: Form<K>): FormState<K>;
+export function useFormState<K extends string, T>(form: Form<K>, selector: (state: FormState<K>) => T): T;
+export function useFormState<K extends string, T>(
+  form: Form<K>,
+  selector: (state: FormState<K>) => T = identity as (state: FormState<K>) => T
+): T {
+  const control = toControl(form);
+  const cache = useRef<{ state: FormState<K>; selector: typeof selector; selected: T } | null>(null);
 
-  return {
-    state,
-    getFieldState: (field: T) => state.fields[field],
-    ...actions,
+  const getSnapshot = () => {
+    const state = control.store.getState();
+    const cached = cache.current;
+    if (cached?.state === state && cached.selector === selector) {
+      return cached.selected;
+    }
+
+    const selected = selector(state);
+    if (cached && shallowEqual(cached.selected, selected)) {
+      cached.state = state;
+      cached.selector = selector;
+      return cached.selected;
+    }
+
+    cache.current = { state, selector, selected };
+    return selected;
   };
-};
+
+  return useSyncExternalStore(control.store.subscribe, getSnapshot, getSnapshot);
+}

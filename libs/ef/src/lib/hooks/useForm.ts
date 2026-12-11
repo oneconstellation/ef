@@ -1,198 +1,305 @@
-import { ChangeEvent, useCallback, FocusEvent, FormEvent, useRef } from 'react';
-import { pickValue } from '../utils/pickValue';
-import { useFormState } from './useFormState';
-import { useValidators } from './useValidators';
-import { FieldType, ValidatorFn } from '../common/types';
-import { useRunOnce } from './useRunOnce';
-import { initialState, reducer } from '../state/reducer';
-import * as Actions from '../state/actions';
+import { ChangeEvent, FocusEvent, FormEvent, createRef, useSyncExternalStore } from 'react';
+import { FieldState, FieldType } from '../common/types';
+import { createFormStore, FieldsDefinition, FormState, FormStore, SetValueOptions } from '../store/createFormStore';
+import { elementFieldValue, pickValue, ValueElement, writeElementValue } from '../utils/pickValue';
+import { useConst } from './useConst';
 
-interface FieldOptions {
+export interface FieldOptions {
+  /** Keep the value in form state on every change (controlled input). Default: the value lives in the DOM. */
   watch?: boolean;
 }
 
-type Fields = Record<string, [(string | boolean | number)?, ValidatorFn[]?]>;
-
-interface Options {
-  onSubmit: (values: Record<string, FieldType>) => void;
+export interface Options<K extends string = string> {
+  onSubmit?: (values: Record<K, FieldType>) => void;
 }
 
-const hasAnyError = (errors: Record<string, boolean>) => Object.values(errors).some(Boolean);
+type TrackedKeys = Set<keyof FieldState> | 'all';
 
-export const useForm = <FormFields extends Fields>(fields: FormFields, options?: Options) => {
-  const formRef = useRef<HTMLFormElement>(null);
-  const fieldsOptionsRef = useRef<Record<string, FieldOptions>>({});
+/**
+ * Stable part of a form: the store, DOM event handlers, the imperative API and the bookkeeping of which parts of
+ * the state the component that owns the form reads while rendering.
+ */
+const createFormControl = <K extends string>(store: FormStore<K>) => {
+  const formRef = createRef<HTMLFormElement>();
+  /** Fields registered with `field()` without `watch`: their current value lives in the DOM. */
+  const uncontrolled = new Set<K>();
 
-  const { validate, hasValidator } = useValidators(() =>
-    Object.fromEntries(
-      Object.entries(fields)
-        .filter(([, [, validators]]) => validators?.length)
-        .map(([name, [, validators]]) => [name, validators as ValidatorFn[]])
-    )
-  );
+  let trackAll = false;
+  let tracked = new Map<K, TrackedKeys>();
+  let snapshot = store.getState();
 
-  const { state, change, markAsTouched, disable, enable, setErrors, getFieldState, setWatchStatus, SetDirty } =
-    useFormState<keyof FormFields & string>(() =>
-      reducer(
-        initialState,
-        Actions.Setup(
-          Object.entries(fields).map(([name, [value]]) => {
-            const errors = validate(name, value);
+  const track = (name: K, key?: keyof FieldState) => {
+    const keys = tracked.get(name);
+    if (keys === 'all') {
+      return;
+    }
+    if (!key) {
+      tracked.set(name, 'all');
+      return;
+    }
+    tracked.set(name, (keys ?? new Set()).add(key));
+  };
 
-            return {
-              name,
-              value: value ?? '',
-              errors,
-              hasError: hasAnyError(errors),
-              disabled: false,
-            };
-          })
-        )
-      )
-    );
-
-  const values: Record<string, FieldType> = Object.fromEntries(
-    Object.entries(state.fields).map(([key, fieldState]) => [key, fieldState.value])
-  );
-
-  const getFieldByFormRef = useCallback((field: string) => {
-    return formRef.current?.elements.namedItem(field) as HTMLInputElement | null;
-  }, []);
+  const fieldChanged = (prev: FormState<K>, next: FormState<K>, name: K, keys: TrackedKeys) => {
+    const before = prev.fields[name];
+    const after = next.fields[name];
+    if (before === after) {
+      return false;
+    }
+    return keys === 'all' || [...keys].some((key) => !Object.is(before?.[key], after?.[key]));
+  };
 
   /**
-   * Field registered with `field()` without `watch`: its current value lives only in the DOM.
+   * Snapshot for `useSyncExternalStore`: changes only when something read in the last render changed, so the
+   * owning component re-renders only for that.
    */
-  const isUncontrolled = useCallback((field: string) => {
-    const fieldOptions = fieldsOptionsRef.current[field];
-    return Boolean(fieldOptions) && !fieldOptions.watch;
-  }, []);
+  const getSnapshot = () => {
+    const next = store.getState();
+    if (next === snapshot) {
+      return snapshot;
+    }
 
-  const onChangeCallback = useCallback(
-    (event: ChangeEvent<HTMLInputElement>) => {
-      const { name } = event.target;
-      const { value, files } = pickValue(event);
+    const changed = trackAll || [...tracked].some(([name, keys]) => fieldChanged(snapshot, next, name, keys));
+    if (changed) {
+      snapshot = next;
+    }
+    return snapshot;
+  };
 
-      if (hasValidator(name)) {
-        setErrors(name, validate(name, value));
-      }
+  const element = (name: K): ValueElement | null => {
+    const item = formRef.current?.elements.namedItem(name);
+    return item instanceof HTMLInputElement || item instanceof HTMLTextAreaElement || item instanceof HTMLSelectElement
+      ? item
+      : null;
+  };
 
-      change(name, files ?? value);
-      SetDirty(name);
-    },
-    [hasValidator, validate, change, setErrors, SetDirty]
-  );
+  /** Copies the DOM value of an uncontrolled field into the store (and so validates it). */
+  const syncField = (name: K) => {
+    const el = uncontrolled.has(name) ? element(name) : null;
+    if (el) {
+      store.setValue(name, elementFieldValue(el), { dirty: false });
+    }
+  };
 
-  const onUncontrolledChangeCallback = useCallback(
-    (event: ChangeEvent<HTMLInputElement>) => {
-      SetDirty(event.target.name);
-    },
-    [SetDirty]
-  );
+  const syncAll = () => store.batch(() => uncontrolled.forEach(syncField));
 
-  const onBlurCallback = useCallback(
-    (event: FocusEvent<HTMLInputElement>) => {
-      markAsTouched(event.target.name);
-    },
-    [markAsTouched]
-  );
-
-  const onSubmitCallback = useCallback(
-    (event: FormEvent<HTMLFormElement>) => {
-      event.preventDefault();
-
-      let isValid = true;
-      const submittedValues: Record<string, FieldType> = {};
-
-      Object.entries(state.fields).forEach(([field, fieldState]) => {
-        const value = isUncontrolled(field) ? (getFieldByFormRef(field)?.value ?? fieldState.value) : fieldState.value;
-        const errors = validate(field, value);
-
-        if (isUncontrolled(field)) {
-          change(field, value);
-        }
-        setErrors(field, errors);
-
-        submittedValues[field] = value;
-        isValid = isValid && !hasAnyError(errors);
-      });
-
-      if (isValid) {
-        options?.onSubmit(submittedValues);
-      }
-    },
-    [state.fields, options, isUncontrolled, getFieldByFormRef, validate, change, setErrors]
-  );
-
-  useRunOnce(() => {
-    Object.entries(fieldsOptionsRef.current).forEach(([field, fieldOptions]) => {
-      setWatchStatus(field, Boolean(fieldOptions?.watch));
-    });
-  }, []);
+  const setValue = (name: K, value: FieldType, options?: SetValueOptions) => {
+    const el = uncontrolled.has(name) ? element(name) : null;
+    if (el) {
+      writeElementValue(el, value);
+    }
+    store.setValue(name, value, options);
+  };
 
   return {
-    all: state,
-    values,
-    form: {
-      onSubmit: onSubmitCallback,
-      ref: formRef,
+    store,
+    formRef,
+
+    beginRender: () => {
+      trackAll = false;
+      tracked = new Map();
     },
-    field: (field: keyof FormFields & string, options?: FieldOptions) => {
-      fieldsOptionsRef.current = {
-        ...fieldsOptionsRef.current,
-        [field]: options ?? {},
-      };
+    track,
+    trackEverything: () => {
+      trackAll = true;
+    },
+    getSnapshot,
+
+    register: (name: K, watch: boolean) => {
+      if (watch) {
+        uncontrolled.delete(name);
+      } else {
+        uncontrolled.add(name);
+      }
+    },
+
+    onChange: (event: ChangeEvent<ValueElement>) => {
+      const { value, files } = pickValue(event as ChangeEvent<HTMLInputElement>);
+      store.setValue(event.target.name as K, files ?? value);
+    },
+    onUncontrolledChange: (event: ChangeEvent<ValueElement>) => store.setDirty(event.target.name as K),
+    onBlur: (event: FocusEvent<ValueElement>) => store.touch(event.target.name as K),
+
+    /** Current value; for an uncontrolled field it is read from the DOM and validated first. */
+    getValue: (name: K): FieldType => {
+      syncField(name);
+      return store.getState().fields[name]?.value ?? '';
+    },
+    /** Current values; uncontrolled fields are read from the DOM and validated first. */
+    getValues: () => {
+      syncAll();
+      return store.getValues();
+    },
+    setValue,
+    /** Validates every field with its current value and tells whether the form is valid. */
+    validate: () => {
+      syncAll();
+      return store.getState().valid;
+    },
+    reset: () => {
+      const { fields } = store.getInitialState();
+      uncontrolled.forEach((name) => {
+        const el = element(name);
+        if (el) {
+          writeElementValue(el, fields[name].value);
+        }
+      });
+      store.reset();
+    },
+    subscribe: store.subscribe,
+    enable: store.enable,
+    disable: store.disable,
+    touch: store.touch,
+  };
+};
+
+export type FormControl<K extends string = string> = ReturnType<typeof createFormControl<K>>;
+
+/**
+ * Form hook. The component re-renders only when a part of the state it read during its last render changes:
+ * an uncontrolled `field()` re-renders it only on `disabled`, `get(name).errors` only on that field's errors, and
+ * `values` / `all` on any change. Read state in child components with `useField` / `useFormState` to keep updates
+ * local to them.
+ */
+export const useForm = <FormFields extends FieldsDefinition>(
+  fields: FormFields,
+  options?: Options<keyof FormFields & string>
+) => {
+  type K = keyof FormFields & string;
+
+  const control = useConst(() => createFormControl<K>(createFormStore<K>(fields as Record<K, FormFields[K]>)));
+  useSyncExternalStore(control.store.subscribe, control.getSnapshot, control.getSnapshot);
+  control.beginRender();
+
+  const { store, track } = control;
+  const field = (name: K) => store.getState().fields[name] as FieldState | undefined;
+  const read = <P extends keyof FieldState>(name: K, key: P) => {
+    track(name, key);
+    return field(name)?.[key];
+  };
+
+  const onSubmit = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+
+    if (control.validate()) {
+      options?.onSubmit?.(store.getValues());
+    }
+  };
+
+  return {
+    control,
+
+    /** Whole form state. Reading it re-renders on every change. */
+    get all(): FormState<K> {
+      control.trackEverything();
+      return store.getState();
+    },
+
+    /** Values held in form state (uncontrolled fields: as of the last submit or read). */
+    get values(): Record<K, FieldType> {
+      (Object.keys(store.getState().fields) as K[]).forEach((name) => track(name, 'value'));
+      return store.getValues();
+    },
+
+    form: {
+      onSubmit,
+      ref: control.formRef,
+    },
+
+    field: (name: K, fieldOptions?: FieldOptions) => {
+      const watch = Boolean(fieldOptions?.watch);
+      control.register(name, watch);
+
       return {
-        name: getFieldState(field)?.name,
-        onBlur: onBlurCallback,
-        disabled: getFieldState(field)?.disabled,
-        ...(options?.watch
+        name,
+        onBlur: control.onBlur,
+        disabled: read(name, 'disabled'),
+        ...(watch
           ? {
-              onChange: onChangeCallback,
-              value: (getFieldState(field)?.value ?? '') as any,
+              onChange: control.onChange,
+              value: (read(name, 'value') ?? '') as any,
             }
           : {
-              defaultValue: getFieldState(field)?.value as any,
-              onChange: onUncontrolledChangeCallback,
+              // The initial value: the DOM keeps the current one, and `reset()` restores this one.
+              defaultValue: store.getInitialState().fields[name]?.value as any,
+              onChange: control.onUncontrolledChange,
             }),
       };
     },
-    file: (field: keyof FormFields & string) => ({
-      type: 'file',
-      name: getFieldState(field)?.name,
-      onBlur: onBlurCallback,
-      disabled: getFieldState(field)?.disabled,
-      onChange: onChangeCallback,
-    }),
-    radio: (field: keyof FormFields & string, value: string) => ({
-      type: 'radio',
-      name: getFieldState(field)?.name,
-      onChange: onChangeCallback,
-      onBlur: onBlurCallback,
-      value,
-      checked: getFieldState(field)?.value === value,
-      disabled: getFieldState(field)?.disabled,
-    }),
-    checkbox: (field: keyof FormFields & string) => ({
-      type: 'checkbox',
-      name: getFieldState(field)?.name,
-      onChange: onChangeCallback,
-      onBlur: onBlurCallback,
-      value: undefined,
-      checked: !!getFieldState(field)?.value,
-      disabled: getFieldState(field)?.disabled,
-    }),
-    get: (field: keyof FormFields & string) => ({
-      ...getFieldState(field),
-      disable: () => disable(field),
-      enable: () => enable(field),
-      valueByRef: () => {
-        const value = getFieldByFormRef(field)?.value;
-        setErrors(field, validate(field, value));
-        change(field, value);
 
-        return value;
-      },
+    file: (name: K) => ({
+      type: 'file',
+      name,
+      onBlur: control.onBlur,
+      disabled: read(name, 'disabled'),
+      onChange: control.onChange,
     }),
-    value: (field: keyof FormFields & string) => getFieldState(field)?.value ?? '',
+
+    radio: (name: K, value: string) => ({
+      type: 'radio',
+      name,
+      onChange: control.onChange,
+      onBlur: control.onBlur,
+      value,
+      checked: read(name, 'value') === value,
+      disabled: read(name, 'disabled'),
+    }),
+
+    checkbox: (name: K) => ({
+      type: 'checkbox',
+      name,
+      onChange: control.onChange,
+      onBlur: control.onBlur,
+      value: undefined,
+      checked: !!read(name, 'value'),
+      disabled: read(name, 'disabled'),
+    }),
+
+    /** State of one field; only the properties read are subscribed to. */
+    get: (name: K) => ({
+      get name() {
+        return name;
+      },
+      get value() {
+        return read(name, 'value') as FieldType;
+      },
+      get touched() {
+        return read(name, 'touched') as boolean;
+      },
+      get pristine() {
+        return read(name, 'pristine') as boolean;
+      },
+      get dirty() {
+        return read(name, 'dirty') as boolean;
+      },
+      get disabled() {
+        return read(name, 'disabled') as boolean;
+      },
+      get hasError() {
+        return read(name, 'hasError') as boolean;
+      },
+      get errors() {
+        return read(name, 'errors') as FieldState['errors'];
+      },
+      disable: () => control.disable(name),
+      enable: () => control.enable(name),
+      /** @deprecated Use `getValue(name)`; this one returns the value as a string, like the DOM. */
+      valueByRef: () => String(control.getValue(name)),
+    }),
+
+    value: (name: K): FieldType => read(name, 'value') ?? '',
+
+    getValue: control.getValue,
+    getValues: control.getValues,
+    setValue: control.setValue,
+    validate: control.validate,
+    reset: control.reset,
+    subscribe: control.subscribe,
   };
 };
+
+/** What `useField` / `useFormState` accept: the `useForm()` result, or its `control`, which is stable between
+ * renders and so does not break `memo()` of the child it is passed to. */
+export type Form<K extends string = string> = { control: FormControl<K> } | FormControl<K>;
+
+export const toControl = <K extends string>(form: Form<K>): FormControl<K> => ('control' in form ? form.control : form);

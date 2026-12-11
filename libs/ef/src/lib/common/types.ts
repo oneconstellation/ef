@@ -9,6 +9,8 @@ export type ValidatorFn = (value: FieldType) => ErrorState;
 
 export type Name = string;
 
+export type FieldErrors = Record<string, boolean>;
+
 export interface FieldState {
   name: string;
   value: FieldType;
@@ -17,12 +19,5 @@ export interface FieldState {
   dirty: boolean;
   disabled: boolean;
   hasError: boolean;
-  errors: Record<string, boolean> | null;
-  watch?: boolean;
+  errors: FieldErrors | null;
 }
-
-export interface State {
-  fields: Record<any, FieldState>;
-}
-
-export type AnyAction = any;
