@@ -50,14 +50,20 @@ return (
 
 In most cases we will use the field method, file, radio and checkbox are also available.
 
+The type of each value comes from its default value: `''` is a string, `0` a number, `false` a boolean and `null` a
+`FileList | null` (file input). A field without a default value is a string. Each method accepts only fields of
+its type: `field` strings and numbers, `radio` strings, `checkbox` booleans, `file` file fields.
+
 ```typescript
 const loginForm = useForm({
   // other fields
   rememberMe: [false],
+  avatar: [null],
 });
 
 // ...
 <input className="checkbox" {...login.checkbox('rememberMe')} />;
+<input {...login.file('avatar')} />;
 ```
 
 #### Validators

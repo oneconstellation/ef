@@ -6,7 +6,7 @@ export type ValueElement = HTMLInputElement | HTMLTextAreaElement | HTMLSelectEl
 export const pickValue = <T extends HTMLInputElement>(event: ChangeEvent<T>) => readElementValue(event.target);
 
 /**
- * Value of a form element as the form stores it: boolean for checkboxes, number for number inputs, FileList for
+ * Value of a form element as the form stores it: boolean for checkboxes, number for number and range inputs, FileList for
  * file inputs, string otherwise.
  */
 export const readElementValue = (element: ValueElement) => {
@@ -51,6 +51,7 @@ const isDateTargetType = (type: string): boolean => {
 const isNumberTargetType = (type: string): boolean => {
   switch (type) {
     case 'number':
+    case 'range':
       return true;
     default:
       return false;

@@ -8,7 +8,7 @@ import { useFormState } from '../lib/hooks/useFormState';
 import { runValidators } from '../lib/store/createFormStore';
 import { email, minLength, required } from '../lib/validators';
 
-type Keys = 'login' | 'password';
+type Values = { login: string; password: string };
 
 const counter = () => {
   const renders: Record<string, number> = {};
@@ -124,7 +124,7 @@ describe('useForm – render tracking', () => {
 });
 
 describe('useField', () => {
-  const Field = memo(({ form, name, hit }: { form: Form<Keys>; name: Keys; hit: (name: string) => void }) => {
+  const Field = memo(({ form, name, hit }: { form: Form<Values>; name: keyof Values; hit: (name: string) => void }) => {
     hit(name);
     const field = useField(form, name);
     return (
@@ -194,7 +194,7 @@ describe('useField', () => {
 describe('useFormState', () => {
   test('re-renders only when the selected value changes', async () => {
     const { renders, hit } = counter();
-    const Status = memo(({ form }: { form: Form<'name'> }) => {
+    const Status = memo(({ form }: { form: Form<{ name: string }> }) => {
       hit('status');
       const valid = useFormState(form, (state) => state.valid);
       return <span>{valid ? 'valid' : 'invalid'}</span>;

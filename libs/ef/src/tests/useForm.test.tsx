@@ -185,7 +185,7 @@ describe('useForm – field meta', () => {
 
 describe('useForm – other input types', () => {
   const Choices = () => {
-    const f = useForm({ remember: [false], plan: ['free'], avatar: [] });
+    const f = useForm({ remember: [false], plan: ['free'], avatar: [null] });
 
     return (
       <>
@@ -194,7 +194,7 @@ describe('useForm – other input types', () => {
         <input aria-label="pro" {...f.radio('plan', 'pro')} />
         <input aria-label="avatar" {...f.file('avatar')} />
         <output data-testid="state">{JSON.stringify(f.values)}</output>
-        <output data-testid="files">{String((f.value('avatar') as FileList | '')?.length ?? 0)}</output>
+        <output data-testid="files">{String(f.value('avatar')?.length ?? 0)}</output>
       </>
     );
   };

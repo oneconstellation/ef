@@ -55,7 +55,7 @@ export const max = createValidator<number>('max', (value, max) => {
   }
 
   const parsedValue = Number.parseFloat(value as string);
-  
+
   if (isNaN(parsedValue)) {
     /**
      * if is not numer, pass as valid
@@ -75,17 +75,17 @@ export const email = createValidator('email', (value) => {
   }
 
   if (isString(value)) {
-    return EMAIL_REGEXP.test(String(value))
-  } 
+    return EMAIL_REGEXP.test(String(value));
+  }
 
-  return true
+  return true;
 });
 
 export const required = createValidator('required', (value) => {
   return !(
-    value === null || 
-    value === undefined || 
-    Object.keys(value).length === 0 && value.constructor === Object ||
+    value === null ||
+    value === undefined ||
+    (Object.keys(value).length === 0 && value.constructor === Object) ||
     ((typeof value === 'string' || Array.isArray(value)) && value.length === 0)
   );
 });

@@ -1,4 +1,5 @@
 import { useRef, useSyncExternalStore } from 'react';
+import { FormValues } from '../common/types';
 import { FormState } from '../store/createFormStore';
 import { shallowEqual } from '../utils/shallowEqual';
 import { Form, toControl } from './useForm';
@@ -9,14 +10,14 @@ const identity = <T>(value: T) => value;
  * Selects from the form state. The component re-renders only when the selected value changes (compared
  * shallowly), e.g. `useFormState(form, (s) => s.valid)`. Without a selector it gets the whole state.
  */
-export function useFormState<K extends string>(form: Form<K>): FormState<K>;
-export function useFormState<K extends string, T>(form: Form<K>, selector: (state: FormState<K>) => T): T;
-export function useFormState<K extends string, T>(
-  form: Form<K>,
-  selector: (state: FormState<K>) => T = identity as (state: FormState<K>) => T
+export function useFormState<V extends FormValues>(form: Form<V>): FormState<V>;
+export function useFormState<V extends FormValues, T>(form: Form<V>, selector: (state: FormState<V>) => T): T;
+export function useFormState<V extends FormValues, T>(
+  form: Form<V>,
+  selector: (state: FormState<V>) => T = identity as (state: FormState<V>) => T
 ): T {
   const control = toControl(form);
-  const cache = useRef<{ state: FormState<K>; selector: typeof selector; selected: T } | null>(null);
+  const cache = useRef<{ state: FormState<V>; selector: typeof selector; selected: T } | null>(null);
 
   const getSnapshot = () => {
     const state = control.store.getState();

@@ -3,7 +3,7 @@ import { useForm } from '@oneconstellation/ef';
 export const FileDemoPage = () => {
   const form = useForm(
     {
-      avatar: [],
+      avatar: [null],
     },
     {
       onSubmit(values) {

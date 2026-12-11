@@ -1,12 +1,39 @@
-import { FieldErrors, FieldState, FieldType, ValidatorFn } from '../common/types';
+import { FieldErrors, FieldState, FieldType, FormValues, ValidatorFn } from '../common/types';
 import { shallowEqual } from '../utils/shallowEqual';
 
-export type FieldDefinition = [(string | boolean | number)?, ValidatorFn[]?];
+/**
+ * Default value of a field. Its type sets the type of the field's value: `''` a string, `0` a number, `false` a
+ * boolean, `null` a `FileList | null` (file input). Without one the field is a string, starting as `''`.
+ */
+export type DefaultValue = string | number | boolean | null;
+
+export type FieldDefinition = [DefaultValue?, ValidatorFn[]?];
 
 export type FieldsDefinition = Record<string, FieldDefinition>;
 
-export interface FormState<K extends string = string> {
-  fields: Record<K, FieldState>;
+type Widen<T> = T extends string
+  ? string
+  : T extends number
+    ? number
+    : T extends boolean
+      ? boolean
+      : T extends null
+        ? FileList | null
+        : string;
+
+/** Type of a field's value, from the type of its default value. */
+export type FieldValue<D> = D extends readonly [infer T, ...unknown[]] ? Widen<T> : string;
+
+/** Field values of a form, from its definition: `{ name: [''], age: [0] }` gives `{ name: string; age: number }`. */
+export type ValuesOf<D extends FieldsDefinition> = { [K in keyof D & string]: FieldValue<D[K]> };
+
+/** Name of a field of a form with the values `V`. */
+export type FieldName<V extends FormValues> = keyof V & string;
+
+export type FieldStates<V extends FormValues> = { [K in FieldName<V>]: FieldState<V[K]> };
+
+export interface FormState<V extends FormValues = FormValues> {
+  fields: FieldStates<V>;
   /** No field has an error. */
   valid: boolean;
   /** At least one field is dirty. */
@@ -20,9 +47,23 @@ export interface SetValueOptions {
   dirty?: boolean;
 }
 
-export type FormListener<K extends string = string> = (state: FormState<K>, prev: FormState<K>) => void;
+export type FormListener<V extends FormValues = FormValues> = (state: FormState<V>, prev: FormState<V>) => void;
 
-export type FormStore<K extends string = string> = ReturnType<typeof createFormStore<K>>;
+export interface FormStore<V extends FormValues = FormValues> {
+  getState: () => FormState<V>;
+  getInitialState: () => FormState<V>;
+  getValues: () => V;
+  subscribe: (listener: FormListener<V>) => () => void;
+  /** Runs `fn` and notifies subscribers once, after it returns. */
+  batch: (fn: () => void) => void;
+  setValue: <K extends FieldName<V>>(name: K, value: V[K], options?: SetValueOptions) => void;
+  touch: (name: FieldName<V>) => void;
+  enable: (name: FieldName<V>) => void;
+  disable: (name: FieldName<V>) => void;
+  setDirty: (name: FieldName<V>) => void;
+  setPristine: (name: FieldName<V>) => void;
+  reset: () => void;
+}
 
 export const runValidators = (validators: ValidatorFn[] | undefined, value: FieldType): FieldErrors =>
   Object.fromEntries(
@@ -34,7 +75,7 @@ export const runValidators = (validators: ValidatorFn[] | undefined, value: Fiel
 
 export const hasAnyError = (errors: FieldErrors | null) => Object.values(errors ?? {}).some(Boolean);
 
-const withMeta = <K extends string>(fields: Record<K, FieldState>): FormState<K> => {
+const withMeta = <V extends FormValues>(fields: FieldStates<V>): FormState<V> => {
   const list = Object.values<FieldState>(fields);
 
   return {
@@ -55,7 +96,13 @@ const patchField = (field: FieldState, patch: Partial<FieldState>): FieldState =
  * Framework-agnostic form state. Every field state is immutable, and a field whose state did not change keeps its
  * identity, so subscribers can compare by reference. Errors always match the field's current value.
  */
-export const createFormStore = <K extends string>(definition: Record<K, FieldDefinition>) => {
+export const createFormStore = <D extends FieldsDefinition>(definition: D): FormStore<ValuesOf<D>> =>
+  createStore<ValuesOf<D>>(definition);
+
+const createStore = <V extends FormValues>(definition: FieldsDefinition): FormStore<V> => {
+  type K = FieldName<V>;
+  type Fields = FieldStates<V>;
+
   const names = Object.keys(definition) as K[];
   const validators = Object.fromEntries(names.map((name) => [name, definition[name][1]])) as Record<
     K,
@@ -63,7 +110,7 @@ export const createFormStore = <K extends string>(definition: Record<K, FieldDef
   >;
 
   const createField = (name: K): FieldState => {
-    const value = definition[name][0] ?? '';
+    const [value = ''] = definition[name];
     const errors = runValidators(validators[name], value);
 
     return {
@@ -78,20 +125,20 @@ export const createFormStore = <K extends string>(definition: Record<K, FieldDef
     };
   };
 
-  const initialState = withMeta(
-    Object.fromEntries(names.map((name) => [name, createField(name)])) as Record<K, FieldState>
+  const initialState = withMeta<V>(
+    Object.fromEntries(names.map((name) => [name, createField(name)])) as unknown as Fields
   );
 
   let state = initialState;
   let batchDepth = 0;
-  let batchStart: FormState<K> | null = null;
-  const listeners = new Set<FormListener<K>>();
+  let batchStart: FormState<V> | null = null;
+  const listeners = new Set<FormListener<V>>();
 
-  const notify = (next: FormState<K>, prev: FormState<K>) => {
+  const notify = (next: FormState<V>, prev: FormState<V>) => {
     listeners.forEach((listener) => listener(next, prev));
   };
 
-  const setState = (next: FormState<K>) => {
+  const setState = (next: FormState<V>) => {
     if (next === state) {
       return;
     }
@@ -108,31 +155,30 @@ export const createFormStore = <K extends string>(definition: Record<K, FieldDef
   };
 
   const updateField = (name: K, patch: (field: FieldState) => Partial<FieldState>) => {
-    const field = state.fields[name];
+    const field: FieldState | undefined = state.fields[name];
     if (!field) {
       return;
     }
 
     const next = patchField(field, patch(field));
     if (next !== field) {
-      setState(withMeta({ ...state.fields, [name]: next }));
+      setState(withMeta<V>({ ...state.fields, [name]: next }));
     }
   };
 
   return {
     getState: () => state,
     getInitialState: () => initialState,
-    getValues: () => Object.fromEntries(names.map((name) => [name, state.fields[name].value])) as Record<K, FieldType>,
+    getValues: () => Object.fromEntries(names.map((name) => [name, state.fields[name].value])) as unknown as V,
 
-    subscribe: (listener: FormListener<K>) => {
+    subscribe: (listener) => {
       listeners.add(listener);
       return () => {
         listeners.delete(listener);
       };
     },
 
-    /** Runs `fn` and notifies subscribers once, after it returns. */
-    batch: (fn: () => void) => {
+    batch: (fn) => {
       batchDepth++;
       try {
         fn();
@@ -148,7 +194,7 @@ export const createFormStore = <K extends string>(definition: Record<K, FieldDef
       }
     },
 
-    setValue: (name: K, value: FieldType, { dirty = true }: SetValueOptions = {}) =>
+    setValue: (name, value, { dirty = true } = {}) =>
       updateField(name, (field) => {
         const errors = runValidators(validators[name], value);
 
@@ -160,11 +206,11 @@ export const createFormStore = <K extends string>(definition: Record<K, FieldDef
         };
       }),
 
-    touch: (name: K) => updateField(name, () => ({ touched: true })),
-    enable: (name: K) => updateField(name, () => ({ disabled: false })),
-    disable: (name: K) => updateField(name, () => ({ disabled: true })),
-    setDirty: (name: K) => updateField(name, () => ({ dirty: true, pristine: false })),
-    setPristine: (name: K) => updateField(name, () => ({ dirty: false, pristine: true })),
+    touch: (name) => updateField(name, () => ({ touched: true })),
+    enable: (name) => updateField(name, () => ({ disabled: false })),
+    disable: (name) => updateField(name, () => ({ disabled: true })),
+    setDirty: (name) => updateField(name, () => ({ dirty: true, pristine: false })),
+    setPristine: (name) => updateField(name, () => ({ dirty: false, pristine: true })),
 
     reset: () => setState(initialState),
   };
