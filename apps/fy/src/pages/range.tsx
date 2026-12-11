@@ -2,8 +2,8 @@ import { useForm } from '@oneconstellation/ef';
 
 export const RangeDemoPage = () => {
   const form = useForm({
-    range: [],
-    watchedRange: [],
+    range: [50],
+    watchedRange: [50],
   });
 
   const getValue = () => {
@@ -32,7 +32,7 @@ export const RangeDemoPage = () => {
                   </div>
                 </div>
                 <div>
-                  <button className="btn btn-primary" onClick={() => getValue()}>
+                  <button type="button" className="btn btn-primary" onClick={() => getValue()}>
                     get value
                   </button>
                 </div>
